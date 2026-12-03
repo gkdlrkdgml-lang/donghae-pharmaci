@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- 보안 정책(CSP): 스크립트는 이 사이트·지도 라이브러리(unpkg)·접속 통계(Cloudflare)만, 데이터 조회는 이 사이트만 허용.
      화면 스크립트는 해시(sha256)가 일치할 때만 실행(최신 브라우저는 'unsafe-inline'을 무시하고 해시로만 판단). ※ 화면 스크립트 내용을 고치면 해시도 다시 계산해야 함(보안 점검 자동 확인) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Nt2tgrB4WtgzGCXyDOJKDD8fxPAvIw6lz5lkHD9/kzE=' 'unsafe-inline' https://unpkg.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-GYRIXgCoexN5vPZlxFo/44iafHvKZiCVq6lM3FlXbl0=' 'unsafe-inline' https://unpkg.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <!-- 외부 라이브러리는 버전 고정 + 무결성 해시(SRI): 파일이 바뀌면 브라우저가 실행을 거부 -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
@@ -518,7 +518,7 @@ const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+Stri
 let simTime=null;const now=()=>simTime?new Date(simTime):new Date();
 const dayKey=(d,force)=>force||HOLIDAYS.has(ymd(d))?8:(d.getDay()||7);
 function span(p,k){const t=p.t&&p.t[k];if(!t||!t[0]||!t[1])return null;let o=toMin(t[0]),c=toMin(t[1]);if(c<=o)c+=1440;return[o,c]}
-// ===== 당번·임시휴무 (duty.json, GitHub에서 직접 편집) =====
+// ===== 당번·임시휴무 (duty.json) =====
 let OV=[],NOTES=[];
 let ERC=[];const erT=v=>new Date(String(v).replace(" ","T")+":00+09:00").getTime();
 const erFmt=v=>{const d=new Date(erT(v)+9*3600e3);if(isNaN(d))return "";return (d.getUTCMonth()+1)+"/"+d.getUTCDate()+"("+"일월화수목금토"[d.getUTCDay()]+") "+esc(String(v).slice(11,16))};
