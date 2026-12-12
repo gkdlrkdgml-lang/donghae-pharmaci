@@ -292,9 +292,44 @@ def egen_beds(h):
                       ensure_ascii=False, separators=(",", ":"))
     full = check_url(EGEN_URL + "?" + urllib.parse.urlencode({"jsonSearchCondition": cond}))
     req = urllib.request.Request(full, headers={"User-Agent": "Mozilla/5.0 (donghae medi)"})
-    # [보안 검토] check_url 로 https·허용 주소만 통과
-    with urllib.request.urlopen(req, timeout=20) as r:  # nosec B310
+    # [보안 검토] check_url 로 https·허용 주소만 통과, 인증서 검증은 항상 켜 둠
+    with urllib.request.urlopen(req, timeout=20, context=egen_ctx()) as r:  # nosec B310
         return parse_egen(read_limited(r).decode("utf-8", "replace"))
+
+
+_EGEN_CTX = None
+
+
+def egen_ctx():
+    """E-Gen 서버는 중간 인증서를 함께 보내지 않아 기본 검증이 실패함.
+    브라우저처럼 서버 인증서에 적힌 발급기관 주소(AIA)에서 중간 인증서를 받아 신뢰 목록에 '후보'로만 더함.
+    최종 검증은 그대로(공인 루트 인증서까지 이어져야 통과) — 검증을 끄지 않음."""
+    import ssl
+    global _EGEN_CTX
+    if _EGEN_CTX is not None:
+        return _EGEN_CTX
+    ctx = ssl.create_default_context()
+    try:
+        host = urllib.parse.urlsplit(EGEN_URL).hostname
+        pem = ssl.get_server_certificate((host, 443), timeout=20)
+        with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as t:
+            t.write(pem)
+        try:
+            info = ssl._ssl._test_decode_cert(t.name)  # 표준 라이브러리 내부 함수(인증서 내용 읽기만)
+        finally:
+            os.unlink(t.name)
+        for u in info.get("caIssuers", ())[:2]:
+            p = urllib.parse.urlsplit(u)
+            if p.scheme not in ("http", "https") or not p.hostname:
+                continue
+            # [보안 검토] 받은 내용은 인증서로만 해석, 신뢰는 공인 루트로 다시 확인됨
+            with urllib.request.urlopen(u, timeout=20) as r:  # nosec B310
+                data = read_limited(r)
+            ctx.load_verify_locations(cadata=data.decode("ascii") if data.startswith(b"-----BEGIN") else data)
+    except (OSError, ValueError, ssl.SSLError) as e:
+        log(f"E-Gen 중간 인증서 준비 실패(기본 설정으로 시도): {e}")
+    _EGEN_CTX = ctx
+    return ctx
 
 
 def update_er(refresh_base):
