@@ -15,6 +15,7 @@
 """
 import json
 import os
+import re
 import sys
 import tempfile
 import urllib.error
@@ -43,10 +44,17 @@ ER_RT = API + "ErmctInfoInqireService/getEmrrmRltmUsefulSckbdInfoInqire"
 ER_LIST = API + "ErmctInfoInqireService/getEgytListInfoInqire"
 ER_SRS = API + "ErmctInfoInqireService/getSrsillDissAceptncPosblInfoInqire"   # 중증질환자 수용가능 정보(같은 응급의료정보 서비스)
 AED = API + "AEDInfoInqireService/getEgytAedManageInfoInqire"   # 활용신청: 국립중앙의료원_전국 자동심장충격기(AED) 정보 조회 서비스
+# 공공 API(실시간 가용병상)에 나오지 않는 응급의료시설: E-Gen 누리집 상세 화면의 '실시간 병상정보'를 읽어 표시
+#   근로복지공단동해병원은 병상을 입력하지만 '응급의료기관 외의 의료기관(응급의료시설)'이라 API에서 빠짐 (2026. 12. 12. 확인)
+EGEN_IDS = {"A2200038"}
+EGEN_URL = "https://www.e-gen.or.kr/egen/get_emergency_emog_detail.do"
+EGEN_MAP = {"응급실일반병상": "hvec", "수술실": "hvoc", "일반중환자실": "hvicc", "일반입원실": "hvgc",
+            "신생아중환자실": "hvncc", "CT": "hvctayn", "MRI": "hvmriayn", "인공호흡기": "hvventiayn",
+            "혈관촬영기": "hvangioayn", "인큐베이터": "hvincuayn"}
 HIST_KEEP = 36   # 응급실 병상 추이 보관 개수(10분 간격 × 36 = 6시간)
 
 # ── 보안 설정(시큐어코딩) ──
-ALLOWED_HOSTS = {"apis.data.go.kr", "www.dh.go.kr"}   # 접속 허용 주소(그 밖의 주소·file: 등은 거부)
+ALLOWED_HOSTS = {"apis.data.go.kr", "www.dh.go.kr", "www.e-gen.or.kr"}   # 접속 허용 주소(그 밖의 주소·file: 등은 거부)
 MAX_BYTES = 20 * 1024 * 1024                          # 응답 최대 크기(20MB): 비정상 대용량 응답 차단
 MAX_PAGES = 200                                       # 페이지 반복 상한: 끝나지 않는 반복 방지
 
@@ -252,6 +260,43 @@ BED_FIELDS = ["hvec", "hvs01", "hvoc", "hvicc", "hvgc", "hvidate",
               "hv28", "hvncc", "hv10", "hvincuayn"]   # 소아 응급병상, 신생아중환자실, 소아 인공호흡기, 인큐베이터
 
 
+def parse_egen(html):
+    """E-Gen 상세 화면 HTML에서 '실시간 병상정보' 목록만 읽어 API와 같은 항목 이름으로 바꿈. 형식이 다르면 None"""
+    i = html.find("실시간 병상정보")
+    if i < 0:
+        return None
+    j = html.find("</ul>", i)
+    seg = html[i:j if j > 0 else i + 20000]
+    b = {}
+    for label, val in re.findall(r"<li>\s*([^<]+?)\s*<span[^>]*>\[([^\]]*)\]</span>", seg):
+        k = EGEN_MAP.get(label.strip())
+        if not k:
+            continue
+        if k.endswith("yn"):
+            b[k] = "Y" if "이용가능" in val else "N1"
+        else:
+            m = re.match(r"\s*(-?\d+)\s*병상", val)
+            if m:
+                b[k] = int(m.group(1))
+    if "hvec" not in b:
+        return None
+    b["src"] = "egen"                                  # 화면 표시: 'E-Gen 기준 HH:MM 확인'
+    b["chk"] = datetime.now(KST).strftime("%Y%m%d%H%M%S")
+    return b
+
+
+def egen_beds(h):
+    cond = json.dumps({"lat": str(h.get("lat", "")), "lon": str(h.get("lon", "")), "emoggrdcStr": "",
+                       "silson24": "N", "emogdesc": "", "radius": "3", "order": "distance",
+                       "currentPageNum": 1, "emogcode": h["id"], "fromAddress": None, "searchType": "map"},
+                      ensure_ascii=False, separators=(",", ":"))
+    full = check_url(EGEN_URL + "?" + urllib.parse.urlencode({"jsonSearchCondition": cond}))
+    req = urllib.request.Request(full, headers={"User-Agent": "Mozilla/5.0 (donghae medi)"})
+    # [보안 검토] check_url 로 https·허용 주소만 통과
+    with urllib.request.urlopen(req, timeout=20) as r:  # nosec B310
+        return parse_egen(read_limited(r).decode("utf-8", "replace"))
+
+
 def update_er(refresh_base):
     old = read("er.json") or {}
     base = {h["id"]: h for h in old.get("items", [])}
@@ -287,6 +332,15 @@ def update_er(refresh_base):
                     beds[i["hpid"]] = ({k: i[k] for k in BED_FIELDS if i.get(k, "") != ""}, city, i)
         except Exception as e:
             log(f"{city} 응급실 병상 실패(건너뜀): {e}")
+    for hpid in EGEN_IDS:
+        if hpid in base and hpid not in beds:
+            try:
+                b = egen_beds(base[hpid])
+                if b:
+                    beds[hpid] = (b, base[hpid].get("city", CITY), {"dutyName": base[hpid].get("name", "")})
+                    log(f"{base[hpid].get('name')} 병상: E-Gen 누리집 기준")
+            except Exception as e:      # 실패하면 지금처럼 '실시간 병상 미제공'으로 표시
+                log(f"E-Gen 병상 조회 실패(건너뜀): {e}")
     out = []
     # 실시간 병상을 입력하지 않는 응급실(응급실운영신고기관 등)도 목록에 포함
     for hpid, h in base.items():
