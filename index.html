@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- 보안 정책(CSP): 스크립트는 이 사이트·지도 라이브러리(unpkg)·접속 통계(Cloudflare)만, 데이터 조회는 이 사이트만 허용.
      화면 스크립트는 해시(sha256)가 일치할 때만 실행(최신 브라우저는 'unsafe-inline'을 무시하고 해시로만 판단). ※ 화면 스크립트 내용을 고치면 해시도 다시 계산해야 함(보안 점검 자동 확인) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-KBQlrdY2HH9eTMKCzEeZ7/3eOMrDNUJoJJOX3dQX4ww=' 'sha256-pquc47a9cj2T5vNT4cpW+4h+eaJffku4wtlCYqZE5f8=' 'unsafe-inline' https://unpkg.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-KBQlrdY2HH9eTMKCzEeZ7/3eOMrDNUJoJJOX3dQX4ww=' 'sha256-lM8zMssNpqtxhT+4AugosUns3u/TKSoiaLbtMgWUfb4=' 'unsafe-inline' https://unpkg.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <script>if(/\.io$/i.test(location.hostname)){document.documentElement.style.display="none";location.replace("https://medi.dhits.kr/"+location.search+location.hash)}</script>
 <link rel="canonical" href="https://medi.dhits.kr/">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -785,7 +785,7 @@ function erRow(r){
   if(erHide(h))return `<article class="row${h._k===selKey?" sel":""}" data-k="${h._k}" style="--c:${col}">
     <div class="name">${IC.er}${esc(h.name)} ${birthTag(h)}<span class="tag">${esc(h.city||"")}</span>${h.cls?`<span class="tag">${esc(h.cls)}</span>`:""}</div>
     <div class="warn" style="color:var(--c-ph);font-weight:700">✔ 응급실 정상 운영 중</div>${noteFor(h)}
-    ${eq&&b.src!=="egen"?`<div class="equip">${eq}</div>`:""}${srsHtml(h)}
+    ${eq?`<div class="equip">${eq}</div>`:""}${srsHtml(h)}
     <div class="meta">${distTag(h)}${b.src==="egen"?"":`<span>병원 입력 ${esc(erTime(b.hvidate))}</span>`}${h.tel?`<button class="tel" data-tel="${esc(h.tel)}" title="번호 복사">${esc(h.tel)}</button>`:""}<a class="nlink" href="${naver(h)}" target="_blank" rel="noopener">네이버 지도 ↗</a></div>
   </article>`;
   return `<article class="row${h._k===selKey?" sel":""}" data-k="${h._k}" style="--c:${col}">
