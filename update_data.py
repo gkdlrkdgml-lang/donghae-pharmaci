@@ -367,15 +367,6 @@ def update_er(refresh_base):
                     beds[i["hpid"]] = ({k: i[k] for k in BED_FIELDS if i.get(k, "") != ""}, city, i)
         except Exception as e:
             log(f"{city} 응급실 병상 실패(건너뜀): {e}")
-    # [임시 시험 2026-12-13] 동해병원이 다른 API 기능(기본정보·응급실 메시지)에 있는지 기록만 남김 — 화면 영향 없음, 확인 후 삭제
-    for hpid in sorted(EGEN_IDS | {"A2200003"}):
-        for op, prm in (("getEgytBassInfoInqire", {"HPID": hpid}), ("getEmrrmSrsillDissMsgInqire", {"HPID": hpid})):
-            try:
-                t, its = call(API + "ErmctInfoInqireService/" + op, dict(prm, pageNo=1, numOfRows=10))
-                keep = [{k: v for k, v in it.items() if k.startswith(("hv", "dutyName", "hpid", "symBlk", "symOut", "symTyp", "rnum")) or k in ("hvidate",)} for it in its]
-                log(f"[시험] {op} {hpid}: {t}건 {json.dumps(keep, ensure_ascii=False)[:1500]}")
-            except Exception as e:
-                log(f"[시험] {op} {hpid} 실패: {e}")
     for hpid in EGEN_IDS:
         if hpid in base and hpid not in beds:
             try:
