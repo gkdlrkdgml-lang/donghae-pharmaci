@@ -46,6 +46,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);fo
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .wrap{max-width:1200px;margin:0 auto;padding-inline:16px;padding-block:20px 48px;display:grid;gap:14px}
 .brand{display:flex;align-items:center;gap:14px;min-width:0}
+.ft-emb{height:16px;width:auto;vertical-align:-2px;margin-right:6px}
+.sl-emb{display:inline-flex;align-items:center;justify-content:center;background:#fff;border-radius:5px;padding:2px 5px;margin-right:7px;vertical-align:-3px}.sl-emb img{height:13px;width:auto;display:block}
 header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}
 .eyebrow{font-size:16px;letter-spacing:.02em;color:var(--accent);font-weight:800}
 h1{margin:4px 0 0;font-size:30px;font-weight:800;line-height:1.25;text-wrap:balance}
@@ -387,7 +389,7 @@ body.board .pop{display:none!important}
   <header>
     <div class="brand">
       <div>
-      <div class="slogan">새로운 동해시, 시민과 함께 여는 미래</div>
+      <div class="slogan"><span class="sl-emb"><img src="emblem.png" alt="동해시 상징마크" width="22" height="13"></span>새로운 동해시, 시민과 함께 여는 미래</div>
       <div class="eyebrow">동해시 실시간 의료기관 안내</div>
       <h1>아플 때 바로 찾는 <span class="k k-ph">약국</span><span class="sep">·</span><span class="k k-hp">병원</span><span class="sep">·</span><span class="k k-er">응급실</span></h1>
       <div class="pledge"><span class="pl-t">민선 9기 공약</span><span><b>「응급의료 30분 책임도시」</b></span></div>
@@ -472,7 +474,7 @@ body.board .pop{display:none!important}
   </div>
 
   <footer>
-    <div class="ft-slogan">새로운 동해시, 시민과 함께 여는 미래 · 민선 9기 「응급의료 30분 책임도시」</div>
+    <div class="ft-slogan"><img class="ft-emb" src="emblem.png" alt="" width="27" height="16">새로운 동해시, 시민과 함께 여는 미래 · 민선 9기 「응급의료 30분 책임도시」</div>
     <div class="disclaim" id="disclaim"><b class="dh">⚠ 이용 안내 (정보 출처와 한계)</b><ul>
       <li>이 페이지는 <b>국립중앙의료원(E-Gen)이 공공데이터포털로 제공하는 정보</b>와 <b>동해시보건소 공지(휴일지킴이·심야약국·휴진·응급실 운영 중단 등)</b>를 자동으로 모아 보여 주는 서비스이며, 법적 효력이 없습니다.</li>
       <li>운영시간·가용병상은 각 기관이 직접 입력한 값이라 임시 휴진, 조기 마감, 진료 인력·병상 변동 등이 즉시 반영되지 않을 수 있습니다.</li>
