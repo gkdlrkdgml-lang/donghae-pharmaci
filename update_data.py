@@ -368,7 +368,7 @@ def update_er(refresh_base):
         except Exception as e:
             log(f"{city} 응급실 병상 실패(건너뜀): {e}")
     # [임시 시험 2026-12-13] 동해병원이 다른 API 기능(기본정보·응급실 메시지)에 있는지 기록만 남김 — 화면 영향 없음, 확인 후 삭제
-    for hpid in EGEN_IDS:
+    for hpid in sorted(EGEN_IDS | {"A2200003"}):
         for op, prm in (("getEgytBassInfoInqire", {"HPID": hpid}), ("getEmrrmSrsillDissMsgInqire", {"HPID": hpid})):
             try:
                 t, its = call(API + "ErmctInfoInqireService/" + op, dict(prm, pageNo=1, numOfRows=10))
