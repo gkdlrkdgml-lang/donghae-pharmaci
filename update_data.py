@@ -13,6 +13,8 @@
   - 전국 응급의료기관 정보 조회 서비스
 표준 라이브러리만 사용합니다.
 """
+import http.client
+import time
 import json
 import os
 import re
@@ -108,9 +110,20 @@ def parse_xml(data):
 def call(url, params):
     q = urllib.parse.urlencode(params)
     full = check_url(f"{url}?serviceKey={KEY}&{q}")
-    # [보안 검토] check_url 로 https·허용 주소만 통과
-    with urllib.request.urlopen(full, timeout=40) as r:  # nosec B310
-        root = parse_xml(read_limited(r))
+    # 공공데이터포털이 연결을 끊거나 늦게 답할 때가 있어 잠깐 쉬고 2번 더 시도(4xx 같은 요청 오류는 바로 중단)
+    for n in range(3):
+        try:
+            # [보안 검토] check_url 로 https·허용 주소만 통과
+            with urllib.request.urlopen(full, timeout=25) as r:  # nosec B310
+                root = parse_xml(read_limited(r))
+            break
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError) as e:
+            if n == 2:
+                raise
+            log(f"  공공데이터 응답 없음, {3 + n * 5}초 뒤 다시 시도({n + 1}/2): {str(e)[:60]}")
+            time.sleep(3 + n * 5)
     code = (root.findtext(".//resultCode") or "").strip()
     if code and code != "00":
         raise RuntimeError(f"API 오류 {code}: {root.findtext('.//resultMsg')}")
