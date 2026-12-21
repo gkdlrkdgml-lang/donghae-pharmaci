@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- 보안 정책(CSP): 스크립트는 이 사이트·지도 라이브러리(unpkg)·접속 통계(Cloudflare)만, 데이터 조회는 이 사이트만 허용.
      화면 스크립트는 해시(sha256)가 일치할 때만 실행(최신 브라우저는 'unsafe-inline'을 무시하고 해시로만 판단). ※ 화면 스크립트 내용을 고치면 해시도 다시 계산해야 함(보안 점검 자동 확인) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-KBQlrdY2HH9eTMKCzEeZ7/3eOMrDNUJoJJOX3dQX4ww=' 'sha256-kOkmy0MTTGLGzS1DsgvtSonm1YlWhJ/lFW0xh/PAsu8=' 'unsafe-inline' https://unpkg.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-KBQlrdY2HH9eTMKCzEeZ7/3eOMrDNUJoJJOX3dQX4ww=' 'sha256-7qgP9PgDQDzpl/mUsnJSW77OkJM753dnUlhLb/hyeHs=' 'unsafe-inline' https://unpkg.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <script>if(/\.io$/i.test(location.hostname)){document.documentElement.style.display="none";location.replace("https://medi.dhits.kr/"+location.search+location.hash)}</script>
 <link rel="canonical" href="https://medi.dhits.kr/">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -382,6 +382,23 @@ body.board .inst{display:none}
 .pop-bar button{flex:1;font:inherit;font-size:15px;font-weight:800;border-radius:10px;padding:11px 8px;cursor:pointer;border:1px solid #d3dce6;background:#fff;color:#12324f}
 .pop-bar .pop-close{background:#0b63c5;border-color:#0b63c5;color:#fff}
 body.board .pop{display:none!important}
+.share{display:flex;gap:6px;margin-top:6px;justify-content:inherit}
+.share .sh{font-size:13px;font-weight:800;padding:6px 12px;white-space:nowrap;border:0;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.22)}
+.share #sh-copy{background:#FBBF24;color:#1F2937}
+.share #sh-qr{background:#22C55E;color:#fff}
+.share .sh:active{transform:translateY(1px)}
+.clock .share{justify-content:flex-end}
+@media(max-width:480px){.clock .share{justify-content:flex-start}}
+.qrm{position:fixed;inset:0;z-index:3100;background:rgba(8,20,35,.62);display:flex;align-items:center;justify-content:center;padding:16px}
+.qrm[hidden]{display:none}
+.qrm-box{background:#fff;color:#0F2A52;border-radius:18px;width:min(320px,100%);padding:20px 20px 16px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.qrm-h{font-weight:800;font-size:17px;margin-bottom:12px}
+.qrm-box img{width:100%;max-width:240px;height:auto;display:block;margin:0 auto;border-radius:8px}
+.qrm-u{margin-top:10px;font-weight:700;font-size:15px;word-break:break-all}
+.qrm-bar{display:flex;gap:8px;margin-top:14px}
+.qrm-bar button{flex:1;font:inherit;font-weight:700;font-size:14px;padding:10px;border-radius:10px;cursor:pointer;border:1px solid #CBD5E1;background:#fff;color:#0F2A52}
+.qrm-bar .qrm-c{background:#0F2A52;color:#fff;border-color:#0F2A52}
+body.board .share{display:none}
 </style>
 </head>
 <body>
@@ -395,7 +412,7 @@ body.board .pop{display:none!important}
       <div class="pledge"><span class="pl-t">민선 9기 공약</span><span><b>「응급의료 30분 책임도시」</b></span></div>
       </div>
     </div>
-    <div class="clock"><div class="t" id="clk">--:--</div><div class="d" id="clkd"></div><button class="btn" id="board" style="margin-top:4px;font-size:12px;padding:3px 10px">상황판 모드</button></div>
+    <div class="clock"><div class="t" id="clk">--:--</div><div class="d" id="clkd"></div><button class="btn" id="board" style="margin-top:4px;font-size:12px;padding:3px 10px">상황판 모드</button><div class="share"><button class="btn sh" id="sh-copy" type="button">📋 주소 복사</button><button class="btn sh" id="sh-qr" type="button">▦ QR 코드</button></div></div>
   </header>
 
   <div class="stale" id="stale" role="alert" hidden></div>
@@ -415,6 +432,12 @@ body.board .pop{display:none!important}
     <div class="pop-img"><a id="pop-a" target="_blank" rel="noopener"><img id="pop-i" alt=""></a></div>
     <div class="pop-zoom">이미지를 누르면 크게 볼 수 있습니다</div>
     <div class="pop-bar"><button class="pop-today" id="pop-today">오늘 하루 보지 않기</button><button class="pop-close" id="pop-close">닫기</button></div>
+  </div></div>
+  <div class="qrm" id="qrm" role="dialog" aria-modal="true" aria-label="QR 코드" hidden><div class="qrm-box">
+    <div class="qrm-h">휴대폰 카메라로 찍어 보세요</div>
+    <img src="qr.svg" alt="medi.dhits.kr QR 코드" width="240" height="240">
+    <div class="qrm-u">https://medi.dhits.kr</div>
+    <div class="qrm-bar"><button class="qrm-c" id="qrm-copy" type="button">📋 주소 복사</button><button class="qrm-x" id="qrm-x" type="button">닫기</button></div>
   </div></div>
   <div class="inst" id="inst" hidden><span id="inst-t"></span><button class="go" id="inst-go" hidden>설치</button><button class="x" id="inst-x" aria-label="닫기">×</button></div>
   <a class="hnews" id="hnews" href="https://www.dh.go.kr/health/selectBbsNttList.do?bbsNo=8&key=1918" target="_blank" rel="noopener"><span class="hn-l">📢 보건소 새소식</span><span class="hn-new" id="hn-new" hidden>NEW</span><span class="hn-t" id="hn-t">동해시 보건소 공지사항 보기</span><span class="hn-go">›</span></a>
@@ -1025,6 +1048,20 @@ showPopup();
 loadNews();setInterval(loadNews,15*60000);setInterval(showNews,6000);
 setInterval(loadER,5*60000);                      // 5분마다 응급실 병상 재조회
 setInterval(loadAll,15*60000);                    // 15분마다 약국·병의원 재조회(서버는 1시간마다 갱신)
+
+// 주소 복사 · QR 코드
+(function(){var U="https://medi.dhits.kr",q=document.getElementById("qrm");
+function copy(b){var t=b.textContent,ok=function(){b.textContent="✅ 복사했습니다";setTimeout(function(){b.textContent=t},2000)};
+ var fb=function(){var a=document.createElement("textarea");a.value=U;a.setAttribute("readonly","");a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();
+  var r=false;try{r=document.execCommand("copy")}catch(e){}document.body.removeChild(a);if(r)ok();else window.prompt("주소를 길게 눌러 복사하세요",U)};
+ if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(U).then(ok,fb);else fb()}
+function open(){q.hidden=false;document.body.style.overflow="hidden"}function close(){q.hidden=true;document.body.style.overflow=""}
+document.getElementById("sh-copy").addEventListener("click",function(){copy(this)});
+document.getElementById("qrm-copy").addEventListener("click",function(){copy(this)});
+document.getElementById("sh-qr").addEventListener("click",open);
+document.getElementById("qrm-x").addEventListener("click",close);
+q.addEventListener("click",function(e){if(e.target===q)close()});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!q.hidden)close()});})();
 </script>
 </body>
 </html>
