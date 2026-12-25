@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- 보안 정책(CSP): 스크립트는 이 사이트·지도 라이브러리(unpkg)·접속 통계(Cloudflare)만, 데이터 조회는 이 사이트만 허용.
      화면 스크립트는 해시(sha256)가 일치할 때만 실행(최신 브라우저는 'unsafe-inline'을 무시하고 해시로만 판단). ※ 화면 스크립트 내용을 고치면 해시도 다시 계산해야 함(보안 점검 자동 확인) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-KBQlrdY2HH9eTMKCzEeZ7/3eOMrDNUJoJJOX3dQX4ww=' 'sha256-AEKY+5XQ7LiFXAUQGkaAkhSC3GIvKMCr7KqC2ahOsXw=' 'unsafe-inline' https://unpkg.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-KBQlrdY2HH9eTMKCzEeZ7/3eOMrDNUJoJJOX3dQX4ww=' 'sha256-Z0i73/pR0awlPqd72FTd0b2Qc1DOrfolV0Sxv42qsgc=' 'unsafe-inline' https://unpkg.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <script>if(/\.io$/i.test(location.hostname)){document.documentElement.style.display="none";location.replace("https://medi.dhits.kr/"+location.search+location.hash)}</script>
 <link rel="canonical" href="https://medi.dhits.kr/">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -582,7 +582,7 @@ function status(p,d){
   const ov=ovFor(p,d),k=dayKey(d,$("#hol").checked),m=d.getHours()*60+d.getMinutes(),wd=d.getDay()||7,ds=ymd(d);
   if(ov&&ov.type==="휴무")return{st:"closed",today:null,open:null,all:[],k,m,ov};
   let all,est=false;
-  if(ov&&ov.type==="당번"&&ov.open&&ov.close){let sp=[hm(ov.open),hm(ov.close)];if(sp[1]<=sp[0])sp[1]+=1440;all=[sp]}
+  if(ov&&(ov.type==="당번"||ov.type==="영업")&&ov.open&&ov.close){let sp=[hm(ov.open),hm(ov.close)];if(sp[1]<=sp[0])sp[1]+=1440;all=[sp]}
   else if(k===8&&holClosed(p,ds))all=[];
   else if(k===8){const h=span(p,8);if(h)all=[h];else{all=fixSpans(p,wd,ds);est=all.length>0}}   // 공휴일 시간 미등록 → 평소 요일 기준(확인 필요)
   else all=fixSpans(p,wd,ds);
@@ -766,7 +766,7 @@ function hoursHtml(r,d){
 }
 function row(r,d){
   const p=r.p,t=r.t,ic=t==="ph"?IC.ph:IC[hpIcon(p)];
-  const ov=r.s.ov,ovTag=ov?`<span class="tag ov ${ov.type==="당번"?"duty":"off"}">${ov.type==="당번"?"오늘 당번":"임시휴무"}</span>`:"";
+  const ov=r.s.ov,ovTag=ov?`<span class="tag ov ${ov.type==="휴무"?"off":"duty"}">${ov.type==="당번"?"오늘 당번":ov.type==="영업"?"오늘 영업 확인":"임시휴무"}</span>`:"";
   const bc=t==="hp"?birthClinic(p):null;
   const tags=ovTag+badgeFor(p)+(bc?`<span class="tag birth">🤰 ${esc(bc.label||"분만 가능")}</span>`:"")+(t==="hp"?fluTag(p)+`<span class="tag">${esc(p.div)}</span>${p.er?'<span class="tag">응급실 운영</span>':""}`:"");
   const ovMemo=ov&&ov.memo?`<div class="depts" style="color:var(--c-duty)">${esc(ov.memo)}</div>`:"";
