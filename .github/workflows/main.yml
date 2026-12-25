@@ -9,7 +9,7 @@ on:
       full:
         description: "약국·병의원까지 전체 새로 받기"
         type: boolean
-        default: true
+        default: false   # 10분 간격 외부 예약은 응급실 위주로 가볍게(약국·병의원은 20시간마다·매일 05:50 자동 전체 갱신)
 
 permissions:
   contents: write

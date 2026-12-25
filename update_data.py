@@ -107,6 +107,15 @@ def parse_xml(data):
     return ET.fromstring(data)  # nosec B314
 
 
+T0 = time.monotonic()      # 실행 시작 시각: 공공데이터가 느린 날 10분 제한에 걸려 응급실 갱신까지 끊기지 않게 시간 예산 관리
+BUDGET_RETRY = 360        # 6분이 지나면 재시도하지 않음
+BUDGET_EXTRA = 240        # 4분이 지나면 선택 기능(공급부족·중증질환·보건소 등)은 건너뜀
+
+
+def elapsed():
+    return time.monotonic() - T0
+
+
 def call(url, params):
     q = urllib.parse.urlencode(params)
     full = check_url(f"{url}?serviceKey={KEY}&{q}")
@@ -114,13 +123,13 @@ def call(url, params):
     for n in range(3):
         try:
             # [보안 검토] check_url 로 https·허용 주소만 통과
-            with urllib.request.urlopen(full, timeout=25) as r:  # nosec B310
+            with urllib.request.urlopen(full, timeout=20) as r:  # nosec B310
                 root = parse_xml(read_limited(r))
             break
         except urllib.error.HTTPError:
             raise
         except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError) as e:
-            if n == 2:
+            if n == 2 or elapsed() > BUDGET_RETRY:
                 raise
             log(f"  공공데이터 응답 없음, {3 + n * 5}초 뒤 다시 시도({n + 1}/2): {str(e)[:60]}")
             time.sleep(3 + n * 5)
@@ -799,46 +808,43 @@ def update_srsill():
 def main():
     ok, fail = 0, 0
     daily = due("hospital.json") or due("pharmacy.json")
-    jobs = [("응급실", lambda: update_er(daily))]
+    er_failed = False
+    # 응급실 가용병상을 가장 먼저 받음(공공데이터가 느려도 응급실 정보는 갱신되도록)
+    try:
+        update_er(daily)
+        ok += 1
+    except Exception as e:  # 실패하면 기존 파일 유지
+        fail += 1
+        er_failed = True
+        log(f"응급실 실패, 기존 파일 유지: {e}")
+    jobs = []
     if due_hours("pharmacy.json"):
         jobs.append(("약국", update_pharmacy))
     if due_hours("hospital.json"):
         jobs.append(("병·의원", update_hospital))
-    if daily:
-        try:
-            update_aed()
-        except Exception as e:  # AED는 선택 기능: 실패해도 전체 결과에 영향 없음
-            log(f"AED 건너뜀: {e}")
-    try:
-        update_shortage()
-    except Exception as e:  # 선택 기능: 실패해도 영향 없음
-        log(f"의약품 공급부족 건너뜀: {e}")
-    try:
-        update_srsill()
-    except Exception as e:  # 선택 기능: 실패해도 영향 없음
-        log(f"중증질환 수용가능 건너뜀: {e}")
-    try:
-        update_notice()
-    except Exception as e:  # 선택 기능: 실패해도 영향 없음
-        log(f"보건소 새소식 건너뜀: {e}")
-    try:
-        auto_notice()
-    except Exception as e:  # 선택 기능: 실패해도 영향 없음
-        log(f"보건소 공지 자동 반영 건너뜀: {e}")
-    er_failed = False
     for name, fn in jobs:
         try:
             fn()
             ok += 1
         except Exception as e:  # 실패한 항목은 기존 파일 유지
             fail += 1
-            er_failed = er_failed or name == "응급실"
             log(f"{name} 실패, 기존 파일 유지: {e}")
+    extras = [("의약품 공급부족", update_shortage), ("중증질환 수용가능", update_srsill),
+              ("보건소 새소식", update_notice), ("보건소 공지 자동 반영", auto_notice)]
+    if daily:
+        extras.insert(0, ("AED", update_aed))
+    for name, fn in extras:
+        if elapsed() > BUDGET_EXTRA:
+            log(f"{name} 건너뜀: 시간 예산 초과({int(elapsed())}초) — 다음 실행 때 다시 시도")
+            continue
+        try:
+            fn()
+        except Exception as e:  # 선택 기능: 실패해도 영향 없음
+            log(f"{name} 건너뜀: {e}")
     # 응급실 갱신 실패 또는 전체 실패 시 실행을 '실패'로 끝내 GitHub 실패 알림(메일)이 가도록 함(보안 로깅·경보)
     # 성공한 다른 항목은 다음 단계에서 그대로 저장됨
     if ok == 0 or er_failed:
         sys.exit(1)
-
 
 if __name__ == "__main__":
     main()
