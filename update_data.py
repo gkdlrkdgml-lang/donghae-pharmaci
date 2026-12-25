@@ -310,23 +310,37 @@ def egen_beds(h):
         return parse_egen(read_limited(r).decode("utf-8", "replace"))
 
 
-_EGEN_CTX = None
+_AIA = {}
 
 
 def egen_ctx():
-    """E-Gen 서버는 중간 인증서를 함께 보내지 않아 기본 검증이 실패함.
+    return aia_ctx(urllib.parse.urlsplit(EGEN_URL).hostname)
+
+
+def aia_ctx(host, legacy=False):
+    """중간 인증서를 함께 보내지 않는 서버(E-Gen·보건소 누리집)용 접속 설정.
     브라우저처럼 서버 인증서에 적힌 발급기관 주소(AIA)에서 중간 인증서를 받아 신뢰 목록에 '후보'로만 더함.
-    최종 검증은 그대로(공인 루트 인증서까지 이어져야 통과) — 검증을 끄지 않음."""
+    최종 검증은 그대로(공인 루트 인증서까지 이어져야 통과) — 검증을 끄지 않음.
+    legacy: 구형 암호화만 받는 서버(보건소)용으로 보안수준을 한 단계 낮춤(인증서 검증은 유지)."""
+    import socket
     import ssl
-    global _EGEN_CTX
-    if _EGEN_CTX is not None:
-        return _EGEN_CTX
+    if (host, legacy) in _AIA:
+        return _AIA[(host, legacy)]
     ctx = ssl.create_default_context()
+    if legacy:
+        ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
     try:
-        host = urllib.parse.urlsplit(EGEN_URL).hostname
-        pem = ssl.get_server_certificate((host, 443), timeout=20)
+        # 발급기관 주소를 읽으려고 서버 인증서만 꺼내 봄. 여기서 받은 것은 믿지 않고, 실제 접속은 위 ctx로 정상 검증함
+        peek = ssl.create_default_context()
+        peek.check_hostname = False
+        peek.verify_mode = ssl.CERT_NONE  # 인증서 '읽기'만 하는 연결(데이터 주고받지 않음)
+        if legacy:
+            peek.set_ciphers("DEFAULT:@SECLEVEL=1")
+        with socket.create_connection((host, 443), timeout=20) as sock:
+            with peek.wrap_socket(sock, server_hostname=host) as ss:
+                der = ss.getpeercert(binary_form=True)
         with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as t:
-            t.write(pem)
+            t.write(ssl.DER_cert_to_PEM_cert(der))
         try:
             info = ssl._ssl._test_decode_cert(t.name)  # 표준 라이브러리 내부 함수(인증서 내용 읽기만)
         finally:
@@ -340,8 +354,8 @@ def egen_ctx():
                 data = read_limited(r)
             ctx.load_verify_locations(cadata=data.decode("ascii") if data.startswith(b"-----BEGIN") else data)
     except (OSError, ValueError, ssl.SSLError) as e:
-        log(f"E-Gen 중간 인증서 준비 실패(기본 설정으로 시도): {e}")
-    _EGEN_CTX = ctx
+        log(f"{host} 중간 인증서 준비 실패(기본 설정으로 시도): {e}")
+    _AIA[(host, legacy)] = ctx
     return ctx
 
 
@@ -450,6 +464,22 @@ def update_aed():
 NOTICE_URL = "https://www.dh.go.kr/health/selectBbsNttList.do?bbsNo=8&key=1918"   # 동해시 보건소 새소식 게시판
 
 
+def dh_get(url):
+    """보건소 누리집 읽기. 기본(안전한) 설정 → 안 되면 구형 암호화 + 중간 인증서 보완(인증서 검증은 항상 유지)."""
+    import ssl
+    req = urllib.request.Request(check_url(url), headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "ko"})
+    try:
+        # [보안 검토] check_url 통과
+        with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as r:  # nosec B310
+            return read_limited(r)
+    except (ssl.SSLError, urllib.error.URLError) as e:
+        if isinstance(e, urllib.error.URLError) and not isinstance(e.reason, ssl.SSLError):
+            raise
+    # [보안 검토] check_url 통과, 공개 게시판 읽기 전용
+    with urllib.request.urlopen(req, timeout=30, context=aia_ctx(urllib.parse.urlsplit(url).hostname, legacy=True)) as r:  # nosec B310
+        return read_limited(r)
+
+
 def update_notice():
     """보건소 새소식 게시판 최신 글 목록(제목·날짜·링크). 1시간에 한 번, 실패해도 무시."""
     import html as _html
@@ -464,22 +494,7 @@ def update_notice():
                 return
         except (KeyError, ValueError, OSError) as e:
             log(f"새소식 이전 기록 읽기 실패(새로 받음): {e}")
-    req = urllib.request.Request(check_url(NOTICE_URL), headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "ko"})
-    try:   # 기본(안전한) 암호화 설정으로 먼저 접속
-        # [보안 검토] check_url 통과
-        with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as r:  # nosec B310
-            raw = read_limited(r)
-    except (ssl.SSLError, urllib.error.URLError) as e:
-        # urlopen 은 암호화 오류를 URLError 로 감싸서 던지므로, 그 원인이 암호화(SSL) 오류일 때만 재시도
-        if isinstance(e, urllib.error.URLError) and not isinstance(e.reason, ssl.SSLError):
-            raise
-        # 보건소 서버가 구형 암호화만 지원할 때만 보안수준을 한 단계 낮춰 재시도(인증서 검증은 그대로 유지, 공개 게시판 읽기 전용)
-        log(f"보건소 게시판 기본 TLS 실패, 호환 모드로 재시도: {e}")
-        ctx = ssl.create_default_context()
-        ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
-        # [보안 검토] check_url 통과
-        with urllib.request.urlopen(req, timeout=20, context=ctx) as r:  # nosec B310
-            raw = read_limited(r)
+    raw = dh_get(NOTICE_URL)
     try:
         page = raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -504,6 +519,219 @@ def update_notice():
     items.sort(key=lambda x: (x["date"], x["no"]), reverse=True)
     write("notice.json", {"checked": NOW.strftime("%Y-%m-%d %H:%M"), "board": NOTICE_URL, "items": items[:8]})
     log(f"보건소 새소식 {len(items)}건")
+
+
+# ── 보건소 공지 자동 반영(휴일지킴이·심야약국 반기 명단, 보건소 내과 휴진) ─────────────────────────────
+# 새 글이 올라오면 본문·첨부(한글 파일)를 읽어 duty.json에 넣음. 이름이 안 맞거나 읽기 애매하면 넣지 않고 건너뜀
+# (그 경우 매일 아침 「보건소 새소식 반영 알림」이 담당자에게 알림). 처리한 글 번호는 duty.json auto_applied에 기록.
+DAYMAP = {"월": 1, "화": 2, "수": 3, "목": 4, "금": 5, "토": 6, "일": 7}
+
+
+def _days(txt):
+    """'월요일 ~ 토요일', '월,화,수,목,금,일' → [1..7]"""
+    m = re.search(r"([월화수목금토일])요?일?\s*[~∼\-]\s*([월화수목금토일])요?일?", txt)
+    if m:
+        a, b = DAYMAP[m.group(1)], DAYMAP[m.group(2)]
+        return list(range(a, b + 1)) if a <= b else []
+    seg = re.split(r"\d", txt, maxsplit=1)[0]
+    return sorted({DAYMAP[c] for c in re.findall(r"([월화수목금토일])(?:요일)?\s*[,·]?", seg)})
+
+
+def _times(txt):
+    m = re.search(r"(\d{1,2}):(\d{2})\s*[~∼\-]\s*(\d{1,2}):(\d{2})", txt)
+    return ("%02d:%s" % (int(m.group(1)), m.group(2)), "%02d:%s" % (int(m.group(3)), m.group(4))) if m else None
+
+
+def _cells(row):
+    return [" ".join(re.sub(r"<[^>]+>", " ", c).replace("\\", "").split()) for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, re.S)]
+
+
+def parse_pharm_md(md, title, posted):
+    """반기 명단(한글 파일을 글자로 바꾼 것) → (기간, hours 목록, badges 목록). 읽기 애매하면 ValueError."""
+    md = md.replace("\\~", "~")
+    m = re.search(r"\(\s*(20\d\d)\.\s*(\d{1,2})\.\s*(\d{1,2})\.?\s*~\s*(20\d\d)\.\s*(\d{1,2})\.\s*(\d{1,2})\.?\s*\)", md)
+    if m:
+        fr = "%s-%02d-%02d" % (m.group(1), int(m.group(2)), int(m.group(3)))
+        to = "%s-%02d-%02d" % (m.group(4), int(m.group(5)), int(m.group(6)))
+    else:
+        h = re.search(r"(20\d\d)년\s*(상|하)반기", title + " " + md)
+        if not h:
+            raise ValueError("적용 기간을 못 찾음")
+        fr, to = (h.group(1) + "-01-01", h.group(1) + "-06-30") if h.group(2) == "상" else (h.group(1) + "-07-01", h.group(1) + "-12-31")
+    half = "상반기" if fr[5:7] <= "06" else "하반기"
+    yr = fr[:4]
+    tag = "보건소 공지 " + posted
+    hours, badges = [], []
+    # 1) 일요일 휴일지킴이 표(HTML 표, 주차별 시간)
+    t = re.search(r"휴일지킴이.*?<table>(.*?)</table>", md, re.S)
+    if t:
+        for row in re.findall(r"<tr>(.*?)</tr>", t.group(1), re.S):
+            c = _cells(row)
+            if len(c) < 4 or not c[0].endswith("약국"):
+                continue
+            weeks = {}
+            for w, cell in enumerate(c[3:8], 1):
+                tm = _times(cell)
+                if tm:
+                    weeks.setdefault(tm, []).append(w)
+            if not weeks:
+                raise ValueError(f"{c[0]} 일요일 시간을 못 읽음")
+            for (op, cl), ws in weeks.items():
+                e = {"name": c[0], "days": [7], "open": op, "close": cl, "memo": f"{yr} {half} 휴일지킴이(일요일) · {tag}", "from": fr, "to": to}
+                if len(ws) < 5:
+                    e["weeks"] = ws
+                hours.append(e)
+            badges.append({"name": c[0], "label": "휴일지킴이(일요일)", "from": fr, "to": to})
+    # 2) 평일·토요일 연장 운영, 심야약국 표(마크다운 표: 약국명 | 소재지 | 전화 | 근무시간)
+    for sec in re.split(r"\n(?=\*\*20\d\d년)", md):
+        night = "심야" in sec[:80]
+        late = ("평일" in sec[:80]) and not night
+        if not (night or late):
+            continue
+        for line in sec.splitlines():
+            c = [x.strip() for x in line.strip().strip("|").split("|")]
+            if len(c) < 4 or not c[0].endswith("약국"):
+                continue
+            days, tm = _days(c[3]), _times(c[3])
+            if not days or not tm:
+                raise ValueError(f"{c[0]} 근무시간을 못 읽음: {c[3]}")
+            op, cl = tm
+            if night:
+                wk = [x for x in days if x <= 6]
+                if wk:
+                    hours.append({"name": c[0], "days": wk, "mode": "add", "open": op, "close": cl, "memo": f"{yr} 심야약국 · {tag}", "from": fr, "to": to})
+                if 7 in days:
+                    hours.append({"name": c[0], "days": [7], "open": op, "close": cl, "memo": f"{yr} 심야약국(일요일) · {tag}", "from": fr, "to": to})
+                badges.append({"name": c[0], "label": f"심야약국 {int(op[:2])}~{int(cl[:2])}시", "from": fr, "to": to})
+            else:
+                sat = 6 in days
+                hours.append({"name": c[0], "days": days, "open": op, "close": cl, "memo": f"{yr} 평일{'·토요일' if sat else ''} 야간 운영 · {tag}", "from": fr, "to": to})
+                badges.append({"name": c[0], "label": f"{'평일·토' if sat else '평일'} {int(cl[:2])}시까지", "from": fr, "to": to})
+    if not hours:
+        raise ValueError("명단 표를 못 찾음")
+    return fr, to, hours, badges
+
+
+def parse_closure(text, title, posted):
+    """보건소 내과 휴진 안내 본문 → notes 1줄. 날짜를 못 찾으면 ValueError."""
+    m = re.search(r"(20\d\d)년\s*(\d{1,2})월", title)
+    if not m:
+        raise ValueError("제목에 연·월이 없음")
+    y, mo = int(m.group(1)), int(m.group(2))
+    days, cur = [], mo
+    # 「1월 8일(금)」「8일(금)」「2027. 1. 8.(금)」「1. 8.(금)」 모두 읽고, 다른 달 날짜는 뺌
+    pat = r"(?:(?:20\d\d\.\s*)?(\d{1,2})\.\s*(\d{1,2})\.?|(?:(\d{1,2})월\s*)?(?<!\d)(\d{1,2})일)\s*\(\s*([월화수목금토일])\s*\)"
+    for a, b, c, e, w in re.findall(pat, text):
+        mm, dd = (int(a), int(b)) if a else (int(c) if c else cur, int(e))
+        cur = mm
+        if mm == mo and 1 <= dd <= 31 and (dd, w) not in days:
+            days.append((dd, w))
+    if not days:
+        raise ValueError("휴진 날짜를 못 찾음")
+    rng = re.search(r"(\d{1,2})일\s*\([월화수목금토일]\)\s*[~∼\-]\s*(?:\d{1,2}월\s*)?(\d{1,2})일\s*\([월화수목금토일]\)", text)
+    shown = f"{days[0][0]}일({days[0][1]})~{days[-1][0]}일({days[-1][1]})" if rng and len(days) == 2 else "·".join(f"{d}일({w})" for d, w in days)
+    last = max(d for d, _ in days)
+    return {"name": "동해시보건소", "tab": "hp", "to": "%d-%02d-%02d" % (y, mo, last),
+            "text": f"{mo}월 내과 휴진: {shown} — 휴진일에는 내과 진료·검사 및 예방접종이 어렵습니다. "
+                    f"자세한 내용은 보건소 공지({posted})를 확인하세요. 문의: 보건소 민원실 033-530-2417"}
+
+
+def _detail(page, url):
+    """글 본문(글자)과 첨부 파일 주소 목록"""
+    import html as _html
+    text = " ".join(_html.unescape(re.sub(r"<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", page, flags=re.S | re.I)).split())
+    files = []
+    for href, label in re.findall(r"<a[^>]+href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", page, re.S | re.I):
+        lab = " ".join(_html.unescape(re.sub(r"<[^>]+>", " ", label)).split())
+        href = _html.unescape(href)
+        if href.startswith("javascript") or not re.search(r"\.(hwpx?|pdf)\b", lab + " " + href, re.I):
+            continue
+        if not re.search(r"down|file|atch", href, re.I):
+            continue
+        files.append((urllib.parse.urljoin(url, href), lab))
+    return text, files
+
+
+def _to_md(data, name):
+    """첨부(한글·PDF)를 글자로 변환(kordoc, 깃허브 서버에서만 실행)"""
+    # 고정된 변환 도구(kordoc)만 실행, 셸 사용 안 함
+    import subprocess  # nosec B404
+    m = re.search(r"\.(hwpx|hwp|pdf)\b", name, re.I)
+    ext = m.group(1).lower() if m else "hwp"
+    with tempfile.TemporaryDirectory() as d:
+        src, out = os.path.join(d, "a." + ext), os.path.join(d, "a.md")
+        with open(src, "wb") as f:
+            f.write(data)
+        subprocess.run(["npx", "-y", "kordoc@4.22.13", src, "-o", out], check=True, capture_output=True, timeout=240)  # nosec B603 B607
+        with open(out, encoding="utf-8") as f:
+            return f.read()
+
+
+def auto_notice():
+    n, d = read("notice.json"), read("duty.json")
+    if not n or not d:
+        return
+    done = set(d.get("auto_applied", []))
+    names = {p["name"] for p in (read("pharmacy.json") or {}).get("items", [])}
+    today = NOW.strftime("%Y-%m-%d")
+    changed = False
+    for it in n.get("items", []):
+        t, no, posted = it.get("title", ""), it.get("no"), it.get("date", "")
+        pharm = re.search(r"휴일지정약국|휴일지킴이|심야약국", t)
+        close = "휴진" in t and "보건소" in t
+        if no in done or not (pharm or close) or not posted:
+            continue
+        if (NOW - datetime.strptime(posted, "%Y-%m-%d").replace(tzinfo=KST)).days > 45:
+            continue
+        try:
+            raw = dh_get(it["url"])
+            page = raw.decode("utf-8", "replace")
+            text, files = _detail(page, it["url"])
+            if pharm:
+                if not files:
+                    raise ValueError("첨부 파일을 못 찾음")
+                res = None
+                for fu, lab in files[:3]:
+                    md = _to_md(dh_get(fu), lab or fu)
+                    if "약국" in md and ("휴일지킴이" in md or "심야" in md):
+                        res = parse_pharm_md(md, t, posted)
+                        break
+                if not res:
+                    raise ValueError("첨부에서 약국 명단을 못 찾음")
+                fr, to, hours, badges = res
+                if to < today:
+                    raise ValueError("이미 지난 기간")
+                miss = sorted({e["name"] for e in hours} - names)
+                if miss:
+                    raise ValueError("공공데이터에 없는 약국 이름: " + ", ".join(miss))
+                if any(h.get("from") == fr and h["name"] in {e["name"] for e in hours} for h in d["hours"]):
+                    log(f"공지 자동 반영: 이미 같은 기간 항목이 있어 건너뜀 — {t}")
+                else:
+                    d["hours"].extend(hours)
+                    d["badges"].extend(badges)
+                    log(f"공지 자동 반영: {t} → 운영시간 {len(hours)}건, 표시 {len(badges)}건 ({fr}~{to})")
+            else:
+                i = text.find(t[-12:])
+                note = parse_closure(text[i:i + 3000] if i >= 0 else text, t, posted)
+                if note["to"] < today:
+                    raise ValueError("이미 지난 달")
+                mo = note["text"].split("월", 1)[0]
+                if any(x.get("name") == "동해시보건소" and re.match(mo + "월 내과 휴진", x.get("text", "")) for x in d["notes"]):
+                    log(f"공지 자동 반영: 이미 반영된 휴진 안내 — {t}")
+                else:
+                    d["notes"].append(note)
+                    log(f"공지 자동 반영: {t} → {note['text'][:40]}")
+        except Exception as e:  # 읽기 애매하면 넣지 않음(아침 알림으로 담당자 확인)
+            log(f"공지 자동 반영 건너뜀(담당자 확인 필요) — {t}: {e}")
+            continue
+        d.setdefault("auto_applied", []).append(no)
+        d["안내_auto_applied"] = "auto_applied: 보건소 새소식 중 자동으로 반영한 글 번호(같은 글을 두 번 넣지 않기 위함). 지우면 다시 반영을 시도합니다."
+        changed = True
+    if changed:
+        fd, tmp = tempfile.mkstemp(dir=BASE, suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(d, ensure_ascii=False, indent=2) + "\n")
+        os.replace(tmp, os.path.join(BASE, "duty.json"))
 
 
 SHORT = "https://apis.data.go.kr/1471000/MdcinSuplyLackService03/"
@@ -593,6 +821,10 @@ def main():
         update_notice()
     except Exception as e:  # 선택 기능: 실패해도 영향 없음
         log(f"보건소 새소식 건너뜀: {e}")
+    try:
+        auto_notice()
+    except Exception as e:  # 선택 기능: 실패해도 영향 없음
+        log(f"보건소 공지 자동 반영 건너뜀: {e}")
     er_failed = False
     for name, fn in jobs:
         try:
