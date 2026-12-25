@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- 보안 정책(CSP): 스크립트는 이 사이트·지도 라이브러리(unpkg)·접속 통계(Cloudflare)만, 데이터 조회는 이 사이트만 허용.
      화면 스크립트는 해시(sha256)가 일치할 때만 실행(최신 브라우저는 'unsafe-inline'을 무시하고 해시로만 판단). ※ 화면 스크립트 내용을 고치면 해시도 다시 계산해야 함(보안 점검 자동 확인) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-KBQlrdY2HH9eTMKCzEeZ7/3eOMrDNUJoJJOX3dQX4ww=' 'sha256-7qgP9PgDQDzpl/mUsnJSW77OkJM753dnUlhLb/hyeHs=' 'unsafe-inline' https://unpkg.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-KBQlrdY2HH9eTMKCzEeZ7/3eOMrDNUJoJJOX3dQX4ww=' 'sha256-AEKY+5XQ7LiFXAUQGkaAkhSC3GIvKMCr7KqC2ahOsXw=' 'unsafe-inline' https://unpkg.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <script>if(/\.io$/i.test(location.hostname)){document.documentElement.style.display="none";location.replace("https://medi.dhits.kr/"+location.search+location.hash)}</script>
 <link rel="canonical" href="https://medi.dhits.kr/">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -399,6 +399,7 @@ body.board .pop{display:none!important}
 .qrm-bar button{flex:1;font:inherit;font-weight:700;font-size:14px;padding:10px;border-radius:10px;cursor:pointer;border:1px solid #CBD5E1;background:#fff;color:#0F2A52}
 .qrm-bar .qrm-c{background:#0F2A52;color:#fff;border-color:#0F2A52}
 body.board .share{display:none}
+.hours.est .bar i,.hours.est .bar span{background:#cbd5e1!important}.hours.est .txt{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -591,13 +592,14 @@ function status(p,d){
   let open=null;
   if(prev&&prev[1]>1440&&m<prev[1]-1440)open=[prev[0]-1440,prev[1]-1440];
   if(cur)open=cur;
-  const st=(!Object.keys(p.t||{}).length&&!all.length)?"unk":open?(est&&open===cur?"maybe":open[1]-m<=SOON?"soon":"open"):"closed";
+  let st=(!Object.keys(p.t||{}).length&&!all.length)?"unk":open?(open[1]-m<=SOON?"soon":"open"):"closed";
+  if(est&&st!=="unk")st="hol";   // 공휴일 시간을 신고하지 않은 곳은 영업 여부를 단정하지 않음(바로 찾기·영업중에서 제외)
   return{st,today,open,all,k,m,ov,est,fx:!!all.fx,bo:!!all.bo};
 }
 const DAYN={1:"월",2:"화",3:"수",4:"목",5:"금",6:"토",7:"일",8:"공휴일"};
-const COL={maybe:"var(--maybe)",open:"var(--open)",soon:"var(--soon)",closed:"var(--closed)",unk:"var(--closed)",ok:"var(--open)",low:"var(--soon)",none:"var(--danger)"};
-const CV={maybe:"--maybe",open:"--open",soon:"--soon",closed:"--closed",unk:"--closed",ok:"--open",low:"--soon",none:"--danger"};
-const LAB={ph:{maybe:"영업 가능·전화 확인",open:"영업중",soon:"마감임박",closed:"영업종료",unk:"정보없음"},hp:{maybe:"진료 가능·전화 확인",open:"진료중",soon:"마감임박",closed:"진료종료",unk:"정보없음"}};
+const COL={hol:"var(--closed)",maybe:"var(--maybe)",open:"var(--open)",soon:"var(--soon)",closed:"var(--closed)",unk:"var(--closed)",ok:"var(--open)",low:"var(--soon)",none:"var(--danger)"};
+const CV={hol:"--closed",maybe:"--maybe",open:"--open",soon:"--soon",closed:"--closed",unk:"--closed",ok:"--open",low:"--soon",none:"--danger"};
+const LAB={ph:{hol:"공휴일 영업 미확인·전화 확인",maybe:"영업 가능·전화 확인",open:"영업중",soon:"마감임박",closed:"영업종료",unk:"정보없음"},hp:{hol:"공휴일 진료 미확인·전화 확인",maybe:"진료 가능·전화 확인",open:"진료중",soon:"마감임박",closed:"진료종료",unk:"정보없음"}};
 const dongOf=a=>{const m=String(a||"").match(/\(([^()]*)\)\s*$/);if(m){const f=m[1].split(",")[0].trim();if(/동$/.test(f))return f}return "동 미표기"};
 const naver=p=>"https://map.naver.com/p/search/"+encodeURIComponent((p.city||"동해시")+" "+p.name);
 const erState=h=>{if(erHide(h))return"ok";const v=h.b&&h.b.hvec;return v==null?"unk":v<=0?"none":v<=ER_WARN?"low":"ok"};
@@ -728,14 +730,14 @@ function render(){fixLoc();checkStale();
     tiles=[["all","응급실",all.length,"var(--accent)"],["ok","가용병상 합계",sum,COL.ok],["low",`여유 적음(${ER_WARN} 이하)`,c.low||0,COL.low],["none","포화(0 이하)",c.none||0,COL.none]];}
   else if(isOTC){tiles=[["all","안전상비의약품 판매 편의점",all.length,"var(--c-otc)"]];}
   else if(isAED){tiles=[["all","자동심장충격기(AED)",all.length,"var(--c-aed)"]];}
-  else{const L=LAB[tab];tiles=[["all","전체",all.length,"var(--accent)"],["open",L.open+(c.maybe?` (+ 전화 확인 ${c.maybe}곳)`:""),c.open||0,COL.open],["soon",L.soon,c.soon||0,COL.soon],["closed",L.closed,(c.closed||0)+(c.unk||0),COL.closed]];}
+  else{const L=LAB[tab];tiles=[["all","전체",all.length,"var(--accent)"],["open",L.open+(c.hol?` (공휴일 미확인 ${c.hol}곳 제외)`:""),c.open||0,COL.open],["soon",L.soon,c.soon||0,COL.soon],["closed",L.closed,(c.closed||0)+(c.unk||0),COL.closed]];}
   $("#summary").innerHTML=tiles.map(([f,l,n,col])=>(isER&&f==="ok")?
     `<div class="stat"><span class="n">${n}</span><span class="l"><span class="dot" style="background:${col}"></span>${l}</span></div>`:
     `<button class="stat" data-f="${f}" aria-pressed="${filter===f}"><span class="n">${n}</span><span class="l"><span class="dot" style="background:${col}"></span>${l}</span></button>`).join("");
 
   // 범례
   const typeLeg=`<span><i class="dot" style="background:var(--c-ph)"></i>약국</span><span><i class="dot" style="background:var(--c-hp)"></i>병·의원</span><span><i class="dot" style="background:var(--c-er)"></i>응급실</span><span><i class="dot" style="background:var(--c-off)"></i>운영 종료</span><span><i class="dot" style="background:#f0a020"></i>핀 위 주황 점 = 마감임박</span>`;
-  $("#legend").innerHTML=typeLeg+(layers.otc?`<span><i class="dot" style="background:#5b6b7c;border-radius:3px"></i>상비약 판매 편의점</span>`:"")+" "+(k===8?`<span>? = 공휴일 시간 미등록(평소 요일 기준, 전화 확인)</span>`:"")+`<span>응급실 핀 숫자 = 가용병상 (숫자 색: 초록 여유 · 주황 ${ER_WARN} 이하 · 빨강 포화)</span>`;
+  $("#legend").innerHTML=typeLeg+(layers.otc?`<span><i class="dot" style="background:#5b6b7c;border-radius:3px"></i>상비약 판매 편의점</span>`:"")+" "+(k===8?`<span>회색 = 공휴일 운영 시간 미등록(문 열었는지 꼭 전화로 확인)</span>`:"")+`<span>응급실 핀 숫자 = 가용병상 (숫자 색: 초록 여유 · 주황 ${ER_WARN} 이하 · 빨강 포화)</span>`;
 
   // 목록
   const order={open:0,soon:1,maybe:2,closed:3,unk:4,ok:0,low:1,none:2};
@@ -758,8 +760,9 @@ function hoursHtml(r,d){
   let sub="";if(s.today&&s.today[0]===0&&s.today[1]>=1440)sub="";else if(s.st==="open")sub=`${fmt(s.open[1])} 마감`;else if(s.st==="soon")sub=`${s.open[1]-s.m}분 후 마감`;else if(s.today&&s.m<s.today[0])sub=`${fmt(s.today[0])} 시작`;
   const nowPct=(d.getHours()*60+d.getMinutes())/14.4;
   const fxn=s.fx?` <span class="fxn">${s.bo?"보건소 안내 기준":"최근 확인 기준"}</span>`:"";
-  const dlab=s.est?"일월화수목금토"[d.getDay()]+"요일 기준(공휴일 시간 미등록)":DAYN[s.k];
-  return `<div class="hours"><div class="txt"><span>${dlab} ${txt}${fxn}</span><span>${sub}</span></div><div class="bar">${segs}<b style="left:${nowPct}%"></b></div><div class="ticks"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>`;
+  const dlab=s.est?"평소 "+"일월화수목금토"[d.getDay()]+"요일":DAYN[s.k];
+  if(s.est){sub="공휴일 시간 미등록"}
+  return `<div class="hours${s.est?" est":""}"><div class="txt"><span>${dlab} ${txt}${fxn}</span><span>${sub}</span></div><div class="bar">${segs}<b style="left:${nowPct}%"></b></div><div class="ticks"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>`;
 }
 function row(r,d){
   const p=r.p,t=r.t,ic=t==="ph"?IC.ph:IC[hpIcon(p)];
@@ -852,10 +855,10 @@ function drawMap(d){
   ["otc","aed","hp","ph","er"].forEach(t=>{
     if(!(layers[t]||t===tab))return;
     visible(t,d).forEach(r=>{const p=r.p;if(!p.lat||!p.lon)return;
-      const sel=p._k===selKey,off=t!=="er"&&t!=="aed"&&t!=="otc"&&(r.s.st==="closed"||r.s.st==="unk"),color=off?tok("--c-off"):tok("--c-"+t),bcol=t==="er"?tok(CV[r.s.st]):null;
+      const sel=p._k===selKey,off=t!=="er"&&t!=="aed"&&t!=="otc"&&(r.s.st==="closed"||r.s.st==="unk"||r.s.st==="hol"),color=off?tok("--c-off"):tok("--c-"+t),bcol=t==="er"?tok(CV[r.s.st]):null;
       const ic=(t==="ph"||t==="otc")?IC.ph:t==="er"?IC.er:t==="aed"?IC.aed:IC[hpIcon(p)];
-      const isDuty=r.s.ov&&r.s.ov.type==="당번";const badge=t==="er"?(erClosed(p)?"중단":p.nort?(erOpen(p)?"운영":"!"):erHide(p)?"운영":erNum(p.b&&p.b.hvec)):isDuty?"당번":r.s.st==="maybe"?"?":null;const bc=isDuty?tok("--c-duty"):(t==="er"&&erClosed(p))?"#c62828":(t==="er"&&p.nort)?(erOpen(p)?tok("--c-ph"):"#b25e00"):r.s.st==="maybe"?tok("--maybe"):bcol;
-      const m=L.marker([p.lat,p.lon],{icon:L.divIcon({html:pinHtml(ic,color,sel,badge,bc,off,t!=="er"&&r.s.st==="soon",r.s.st==="maybe"),className:"",iconSize:[36,36],iconAnchor:[18,43]}),
+      const isDuty=r.s.ov&&r.s.ov.type==="당번";const badge=t==="er"?(erClosed(p)?"중단":p.nort?(erOpen(p)?"운영":"!"):erHide(p)?"운영":erNum(p.b&&p.b.hvec)):isDuty?"당번":null;const bc=isDuty?tok("--c-duty"):(t==="er"&&erClosed(p))?"#c62828":(t==="er"&&p.nort)?(erOpen(p)?tok("--c-ph"):"#b25e00"):r.s.st==="maybe"?tok("--maybe"):bcol;
+      const m=L.marker([p.lat,p.lon],{icon:L.divIcon({html:pinHtml(ic,color,sel,badge,bc,off,t!=="er"&&r.s.st==="soon",r.s.st==="hol"),className:"",iconSize:[36,36],iconAnchor:[18,43]}),
         zIndexOffset:sel?1000:t==="er"?500:off?-100:t===tab?200:0,title:`${p.name} · ${t==="er"?"응급실 가용 "+badge:t==="aed"?"AED":t==="otc"?"상비약 판매 편의점":LAB[t][r.s.st]}`});
       m.on("click",()=>select(p._k,true));lgroup.addLayer(m);if(!p.far){all.push([p.lat,p.lon]);if(t===tab)pts.push([p.lat,p.lon])}
     });
